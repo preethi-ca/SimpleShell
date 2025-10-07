@@ -1,0 +1,11 @@
+{"version": 2, "width": 113, "height": 47, "timestamp": 1759298757, "idle_time_limit": 5.0, "env": {"SHELL": "/usr/bin/zsh", "TERM": "xterm-256color"}}
+[0.377484, "o", "[oh-my-zsh] Would you like to update? [Y/n] "]
+[7.603472, "i", "Y"]
+[7.604, "o", "Y\r\n"]
+[7.669731, "o", "\u001b[34mUpdating Oh My Zsh\u001b[0m\r\n"]
+[8.338935, "o", "\u001b[1;4mmaster\u001b[0m\r\n\r\n"]
+[8.338973, "o", "\u001b[1mFeatures:\u001b[0m\r\n\r\n"]
+[8.351694, "o", " - \u001b[33mc87eb79\u001b[0m [\u001b[38;5;9mcli\u001b[0m]               Only allow `\u001b[2momz pr test\u001b[0m` on PRs with `\u001b[2mtesters needed\u001b[0m` label (\u001b[32m#13238\u001b[0m)\r\n - \u001b[33m34d6932\u001b[0m [\u001b[38;5;9mtask\u001b[0m]              Add completion plugin (\u001b[32m#13313\u001b[0m)\r\n"]
+[8.351842, "o", "\r\n"]
+[8.351925, "o", "\u001b[1mBug fixes:\u001b[0m\r\n\r\n"]
+[8.357117, "o", " - \u001b[33m2b2d6d7\u001b[0m [\u001b[38;5;9mbgnotify\u001b[0m]          Use lsappinfo, add support for ghostty (\u001b[32m#13314\u001b[0m)\r\n - \u001b[33md388825\u001b[0m [\u001b[38;5;9mcheck_for_upgrade\u001b[0m] Ensure compatibility with screen (\u001b[32m#13302\u001b[0m)\r\n - \u001b[33m763aab3\u001b[0m [\u001b[38;5;9mcommand-not-found\u001b[0m] Support latest homebrew (\u001b[32m#13327\u001b[0m)\r\n - \u001b[33md57775d\u001b[0m [\u001b[38;5;9mgit\u001b[0m]               Replace `\u001b[2mwhatchanged\u001b[0m` with `\u001b[2mlog\u001b[0m` (\u001b[32m#13338\u001b[0m)\r\n"]
