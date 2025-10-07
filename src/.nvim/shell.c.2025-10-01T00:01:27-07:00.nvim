@@ -1,0 +1,14 @@
+#include <stdio.h>
+#include <unistd.h>
+#include <string.h>
+
+int main() {
+  char buffer[1000];
+  while (1) {
+    if (getcwd(buffer, sizeof(buffer)) == NULL) {
+      printf("shell: unable to get current directory");
+    } else {
+      printf("%s", buffer);
+    }
+  } 
+} 

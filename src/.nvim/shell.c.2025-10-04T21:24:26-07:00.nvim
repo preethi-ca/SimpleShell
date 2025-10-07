@@ -1,0 +1,29 @@
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main() {
+  char buffer[1000];
+  char input[1000];
+
+  while (1) {
+    if (getcwd(buffer, sizeof(buffer)) == NULL) {
+      printf("shell: unable to get current directory");
+      continue;
+    } else {
+      printf("%s$", buffer);
+    }
+
+    fgets(input, sizeof(input), stdin);
+
+    char *input_str = input;
+    char *token = NULL;
+    char *saveptr = NULL;
+
+    while ((token = strtok_r(input_str, " ", &saveptr))) {
+      token[strcspn(token, "\r\n")] = 0;
+      printf("Token: '%s'\n", token);
+      input_str = NULL;
+    }
+  }
+}

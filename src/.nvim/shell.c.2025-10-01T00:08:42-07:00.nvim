@@ -1,0 +1,16 @@
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main() {
+  char buffer[1000];
+  char input[1000];
+
+    if (getcwd(buffer, sizeof(buffer)) == NULL) {
+      printf("shell: unable to get current directory");
+    } else {
+      printf("%s$", buffer);
+    }
+
+    scanf("%s", input);
+  }
