@@ -1,44 +1,109 @@
 #define _POSIX_C_SOURCE 200809L
+#include "msgs.h"
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+char *history[10];
+int count = 0;
+
+void history_tracker(char *input) {
+  if (count < 10) {
+    history[count] = malloc(strlen(input) + 1);
+    strcpy(history[count], input);
+  } else {
+    free(history[0]);
+    for (int i = 0; i < 9; i++) {
+      history[i] = history[i + 1];
+    }
+    history[9] = malloc(strlen(input) + 1);
+    strcpy(history[9], input);
+  }
+  count++;
+}
+
+void history_printer() {
+  if (count > 10) {
+    for (int i = count, j = 9; i > (count - 10); i--, j--) {
+      printf("%d\t%s", i, history[j]);
+    }
+  } else {
+    for (int i = count; i > 0; i--) {
+      printf("%d\t%s", i, history[i - 1]);
+    }
+  }
+}
+
+char str1[] = "shell: unable to get current directory\n";
+char buffer[1024];
+
+void signal_helper(int sigint) {
+  // signal handler display the help information (same as the help command)
+  write(STDOUT_FILENO, FORMAT_MSG("exit", EXIT_HELP_MSG),
+        strlen(FORMAT_MSG("exit", EXIT_HELP_MSG)));
+  write(STDOUT_FILENO, FORMAT_MSG("pwd", PWD_HELP_MSG),
+        strlen(FORMAT_MSG("pwd", PWD_HELP_MSG)));
+  write(STDOUT_FILENO, FORMAT_MSG("cd", CD_HELP_MSG),
+        strlen(FORMAT_MSG("cd", CD_HELP_MSG)));
+
+  // re-display the command-prompt before returning
+  /* if (getcwd(buffer, sizeof(buffer)) == NULL) {
+     write(STDERR_FILENO, str1, strlen(str1));
+   } else {
+     write(STDOUT_FILENO, buffer, strlen(buffer));
+     write(STDOUT_FILENO, "$", 1);
+   } */
+}
+
 int main() {
-  char buffer[1024];
+  signal(SIGINT, signal_helper);
   char input[1024];
+  char prev_path[1024];
 
   while (1) {
     if (getcwd(buffer, sizeof(buffer)) == NULL) {
-      printf("shell: unable to get current directory");
+      write(STDERR_FILENO, str1, strlen(str1));
       continue;
     } else {
-      printf("%s$", buffer);
+      if (strcmp(buffer, prev_path) != 0) {
+        strcpy(prev_path, buffer);
+      }
+      write(STDOUT_FILENO, buffer, strlen(buffer));
+      write(STDOUT_FILENO, "$ ", 2);
     }
 
-    if (fgets(input, sizeof(input), stdin) == NULL) {
-      printf("shell: unable to read command");
+    ssize_t read_input = read(STDIN_FILENO, input, sizeof(input) - 1);
+    if (read_input < 0) {
+      if (errno == EINTR) {
+        printf("fgets: EINTR error");
+        continue;
+      }
+      char str2[] = "shell: unable to read command\n";
+      write(STDERR_FILENO, str2, strlen(str2));
       continue;
     }
+    input[read_input] = '\0';
+    history_tracker(input);
 
-    char *input_str = input;
     char *token = NULL;
     char *saveptr = NULL;
     char *arr[1024];
     int pos = 0;
     int check_token = 0; // 0 = last char is not &, 1 = last char is &
 
-    while ((token = strtok_r(input_str, " ", &saveptr))) {
+    while ((token = strtok_r(pos == 0 ? input : NULL, " ", &saveptr))) {
       token[strcspn(token, "\r\n")] = 0;
-      printf("Token: '%s'\n", token);
+      // printf("Token: '%s'\n", token);
       arr[pos] = token;
       pos++;
-      input_str = NULL;
     }
     arr[pos] = NULL;
 
-    if (strcmp(arr[pos - 1], "&") == 0) {
+    if (!(pos <= 0) && strcmp(arr[pos - 1], "&") == 0) {
       arr[pos - 1] = NULL;
       pos--;
       check_token = 1;
@@ -46,47 +111,65 @@ int main() {
 
     if (strcmp(arr[0], "exit") == 0) {
       if (pos > 1) {
-        printf("exit: too many arguments\n");
+        write(STDERR_FILENO, FORMAT_MSG("exit", TMA_MSG),
+              sizeof(FORMAT_MSG("exit", TMA_MSG)));
         continue;
       }
       exit(0);
+    } else if (strcmp(arr[0], "history") == 0) {
+      history_printer();
+      continue;
     } else if (strcmp(arr[0], "pwd") == 0) {
       if (pos > 1) {
-        printf("pwd: too many arguments");
+        write(STDERR_FILENO, FORMAT_MSG("pwd", TMA_MSG),
+              sizeof(FORMAT_MSG("pwd", TMA_MSG)));
         continue;
       }
       if (getcwd(buffer, sizeof(buffer)) == NULL) {
-        printf("shell: unable to get current directory");
+        write(STDERR_FILENO, FORMAT_MSG("shell", GETCWD_ERROR_MSG),
+              sizeof(FORMAT_MSG("shell", GETCWD_ERROR_MSG)));
         continue;
       } else {
-        printf("%s\n", buffer);
+        write(STDOUT_FILENO, buffer, sizeof(buffer));
+        write(STDOUT_FILENO, "\n", 1);
       }
     } else if (strcmp(arr[0], "cd") == 0) {
+      char buffer1[1024];
       if (pos > 2) {
         printf("cd: too many arguments");
         continue;
-      }
+      } else if (pos > 1 && strncmp(arr[1], "~", 1) == 0) {
+        strcpy(buffer1, getenv("HOME"));
 
-      if (chdir(pos == 1 ? getenv("HOME") : arr[1]) != 0) {
-        printf("cd: unable to change directory");
+        if (strlen(arr[1]) > 1) {
+          strcat(buffer1, arr[1] + 1);
+        }
+        chdir(buffer1);
+      } else if (pos > 1 && strcmp(arr[1], "-") == 0) {
+        chdir(prev_path);
+      } else if (chdir(pos == 1 ? getenv("HOME") : arr[1]) != 0) {
+        write(STDERR_FILENO, FORMAT_MSG("cd", CHDIR_ERROR_MSG),
+              sizeof(FORMAT_MSG("cd", CHDIR_ERROR_MSG)));
       }
-
     } else if (strcmp(arr[0], "help") == 0) {
       if (pos > 2) {
         printf("help: too many arguments\n");
       } else if (pos == 1) {
-        printf("exit: exit shell\n");
-        printf("pwd: present working directory\n");
-        printf("cd: change directory\n");
+        printf("exit: exit the shell\n");
+        printf("pwd: print the current directory\n");
+        printf("cd: change the current directory\n");
         printf("help: print help msgs\n");
+        printf("history: print the history of commands\n");
       } else if (strcmp(arr[1], "exit") == 0) {
-        printf("exit: exit shell\n");
+        printf("exit: exit the shell\n");
       } else if (strcmp(arr[1], "pwd") == 0) {
-        printf("pwd: present working directory\n");
+        printf("pwd: print the current directory\n");
       } else if (strcmp(arr[1], "cd") == 0) {
-        printf("cd: change directory\n");
+        printf("cd: change the current directory\n");
       } else if (strcmp(arr[1], "help") == 0) {
         printf("help: print help msgs");
+      } else if (strcmp(arr[1], "history") == 0) {
+        printf("history: print the history of commands");
       } else {
         printf("%s: external command or application\n", arr[1]);
       }
@@ -94,26 +177,37 @@ int main() {
     } else {
       pid_t pid = fork();
       if (pid == -1) {
-        printf("shell: unable to fork\n");
+        write(STDERR_FILENO, FORMAT_MSG("shell", FORK_ERROR_MSG),
+              sizeof(FORMAT_MSG("shell", FORK_ERROR_MSG)));
         continue;
       } else if (pid == 0) {
         // Child: Exec
         int cmd = execvp(arr[0], arr);
         if (cmd == -1) {
-          printf("shell: unable to execute command\n");
+          write(STDERR_FILENO, FORMAT_MSG("shell", EXEC_ERROR_MSG),
+                sizeof(FORMAT_MSG("shell", EXEC_ERROR_MSG)));
           exit(EXIT_FAILURE);
         }
       } else {
         // Parent: Wait
         if (check_token == 0) {
-          pid_t wpid = waitpid(pid, NULL, 0);
-          if (wpid == -1) {
-            printf("shell: unable to wait for child\n");
+          pid_t wpid1 = waitpid(pid, NULL, 0);
+          if (errno == EINTR) {
+            printf("waitpid: EINTR error");
+            continue;
+          } else if (wpid1 == -1) {
+            write(STDERR_FILENO, FORMAT_MSG("shell", WAIT_ERROR_MSG),
+                  sizeof(FORMAT_MSG("shell", WAIT_ERROR_MSG)));
             exit(EXIT_FAILURE);
           }
-        } else {
-          continue;
         }
+        pid_t wpid2 = 0;
+        do {
+          wpid2 = waitpid(-1, NULL, WNOHANG);
+        } while (wpid2 > 0);
+
+        if (check_token == 1)
+          continue;
       }
     }
   }

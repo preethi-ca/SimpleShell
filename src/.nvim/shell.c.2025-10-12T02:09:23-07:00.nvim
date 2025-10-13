@@ -1,0 +1,213 @@
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <limits.h>
+#include <errno.h>
+
+char *history[10];
+int count = 0;
+
+void history_tracker(char *input) {
+  if (count < 10) {
+    history[count] = malloc(strlen(input) + 1);
+    strcpy(history[count], input);
+  } else {
+    free(history[0]);
+    for (int i = 0; i < 9; i++) {
+      history[i] = history[i + 1];
+    }
+    history[9] = malloc(strlen(input) + 1);
+    strcpy(history[9], input);
+  }
+  count++;
+}
+
+void history_printer() {
+  if (count > 10) {
+    for (int i = count, j = 9; i > (count - 10); i--, j--) {
+      printf("%d\t%s", i, history[j]);
+    }
+  } else {
+    for (int i = count; i > 0; i--) {
+      printf("%d\t%s", i, history[i -1]);
+    }
+  }
+}
+
+char str1[] = "shell: unable to get current directory\n";
+char buffer[1024];
+
+void signal_helper(int sigint) {
+  // signal handler display the help information (same as the help command)
+  char msg1[] = "exit: exit the shell\n";
+  char msg2[] = "pwd: print the working directory\n";
+  char msg3[] = "cd: change the current directory\n";
+  char msg4[] = "help: print help msgs\n";
+
+  write(STDOUT_FILENO, msg1, strlen(msg1));
+  write(STDOUT_FILENO, msg2, strlen(msg2));
+  write(STDOUT_FILENO, msg3, strlen(msg3));
+  write(STDOUT_FILENO, msg4, strlen(msg4));
+
+  // re-display the command-prompt before returning
+ /* if (getcwd(buffer, sizeof(buffer)) == NULL) {
+    write(STDERR_FILENO, str1, strlen(str1));
+  } else {
+    write(STDOUT_FILENO, buffer, strlen(buffer));
+    write(STDOUT_FILENO, "$", 1);
+  } */
+}
+
+int main() {
+  signal(SIGINT, signal_helper);
+  char input[1024];
+  char prev_path[1024];
+
+  while (1) {
+    if (getcwd(buffer, sizeof(buffer)) == NULL) {
+      write(STDERR_FILENO, str1, strlen(str1));
+      continue;
+    } else {
+      if (strcmp(buffer, prev_path) != 0) {
+        strcpy(prev_path, buffer);
+      }
+      write(STDOUT_FILENO, buffer, strlen(buffer));
+      write(STDOUT_FILENO, "$", 1);
+    }
+
+    if (fgets(input, sizeof(input), stdin) == NULL) {
+      printf("error number: %d", errno);
+      if (errno == EINTR) {
+        printf("fgets: EINTR error");
+        continue;
+      } 
+      char str2[] = "shell: unable to read command\n";
+      write(STDERR_FILENO, str2, strlen(str2));
+      continue;
+    }
+    history_tracker(input);
+
+    char *token = NULL;
+    char *saveptr = NULL;
+    char *arr[1024];
+    int pos = 0;
+    int check_token = 0; // 0 = last char is not &, 1 = last char is &
+
+    while ((token = strtok_r(pos == 0 ? input : NULL, " ", &saveptr))) {
+      token[strcspn(token, "\r\n")] = 0;
+      // printf("Token: '%s'\n", token);
+      arr[pos] = token;
+      pos++;
+    }
+    arr[pos] = NULL;
+
+    if (!(pos <= 0) && strcmp(arr[pos - 1], "&") == 0) {
+      arr[pos - 1] = NULL;
+      pos--;
+      check_token = 1;
+    }
+
+    if (strcmp(arr[0], "exit") == 0) {
+      if (pos > 1) {
+        printf("exit: too many arguments\n");
+        continue;
+      }
+      exit(0);
+    } else if (strcmp(arr[0], "history") == 0) {
+      history_printer();
+      continue;
+    } else if (strcmp(arr[0], "pwd") == 0) {
+      if (pos > 1) {
+        printf("pwd: too many arguments");
+        continue;
+      }
+      if (getcwd(buffer, sizeof(buffer)) == NULL) {
+        printf("shell: unable to get current directory");
+        continue;
+      } else {
+        printf("%s\n", buffer);
+      }
+    } else if (strcmp(arr[0], "cd") == 0) {
+      char buffer1[1024];
+      if (pos > 2) {
+        printf("cd: too many arguments");
+        continue;
+      }
+      else if (pos > 1 && strncmp(arr[1], "~", 1) == 0) {
+        strcpy(buffer1, getenv("HOME"));
+
+        if (strlen(arr[1]) > 1) {
+          strcat(buffer1, arr[1] + 1);
+        }
+        chdir(buffer1);
+      }
+      else if (pos > 1 && strcmp(arr[1], "-") == 0) {
+        chdir(prev_path);
+      }
+      else if (chdir(pos == 1 ? getenv("HOME") : arr[1]) != 0) {
+        printf("cd: unable to change directory");
+      }
+    } else if (strcmp(arr[0], "help") == 0) {
+      if (pos > 2) {
+        printf("help: too many arguments\n");
+      } else if (pos == 1) {
+        printf("exit: exit shell\n");
+        printf("pwd: present working directory\n");
+        printf("cd: change directory\n");
+        printf("help: print help msgs\n");
+      } else if (strcmp(arr[1], "exit") == 0) {
+        printf("exit: exit shell\n");
+      } else if (strcmp(arr[1], "pwd") == 0) {
+        printf("pwd: present working directory\n");
+      } else if (strcmp(arr[1], "cd") == 0) {
+        printf("cd: change directory\n");
+      } else if (strcmp(arr[1], "help") == 0) {
+        printf("help: print help msgs");
+      } else {
+        printf("%s: external command or application\n", arr[1]);
+      }
+      continue;
+    } else {
+      pid_t pid = fork();
+      if (pid == -1) {
+        char str3[] = "shell: unable to fork\n";
+        write(STDERR_FILENO, str3, strlen(str3));
+        continue;
+      } else if (pid == 0) {
+        // Child: Exec
+        int cmd = execvp(arr[0], arr);
+        if (cmd == -1) {
+          char str4[] = "shell: unable to execute command\n";
+          write(STDERR_FILENO, str4, strlen(str4));
+          exit(EXIT_FAILURE);
+        }
+      } else {
+        // Parent: Wait
+        if (check_token == 0) {
+          pid_t wpid1 = waitpid(pid, NULL, 0);
+          printf("waiting for wpid1: %d, %d\n", wpid1, errno);
+          if (errno == EINTR) {
+            printf("waitpid: EINTR error");
+            continue;
+          }
+          else if (wpid1 == -1) {
+            char str5[] = "shell: unable to wait for child\n";
+            write(STDERR_FILENO, str5, strlen(str5));
+            exit(EXIT_FAILURE);
+          }
+        }
+        pid_t wpid2 = 0;
+        do {
+          wpid2 = waitpid(-1, NULL, WNOHANG);
+          printf("waiting for wpid2: %d, %d\n", wpid2, errno);
+        } while (wpid2 > 0);
+
+        if (check_token == 1)
+          continue;
+      }
+    }
+  }
+}

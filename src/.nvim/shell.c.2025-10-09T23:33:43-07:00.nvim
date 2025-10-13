@@ -1,0 +1,130 @@
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main() {
+  char buffer[1024];
+  char input[1024];
+
+  while (1) {
+    if (getcwd(buffer, sizeof(buffer)) == NULL) {
+      char str1[] = "shell: unable to get current directory\n";
+      write(STDERR_FILENO, str1, strlen(str1));
+      continue;
+    } else {
+      write(STDOUT_FILENO, buffer, strlen(buffer));
+      write(STDOUT_FILENO, "$", 1);
+    }
+
+    if (fgets(input, sizeof(input), stdin) == NULL) {
+      char str2[] = "shell: unable to read command\n";
+      write(STDERR_FILENO, str2, strlen(str2));
+      continue;
+    }
+
+    char *input_str = input;
+    char *token = NULL;
+    char *saveptr = NULL;
+    char *arr[1024];
+    int pos = 0;
+    int check_token = 0; // 0 = last char is not &, 1 = last char is &
+
+    while ((token = strtok_r(input_str, " ", &saveptr))) {
+      token[strcspn(token, "\r\n")] = 0;
+      // printf("Token: '%s'\n", token);
+      arr[pos] = token;
+      pos++;
+      input_str = NULL;
+    }
+    arr[pos] = NULL;
+
+    if (!(pos <= 0) && strcmp(arr[pos - 1], "&") == 0) {
+      arr[pos - 1] = NULL;
+      pos--;
+      check_token = 1;
+    }
+
+    if (strcmp(arr[0], "exit") == 0) {
+      if (pos > 1) {
+        printf("exit: too many arguments\n");
+        continue;
+      }
+      exit(0);
+    } else if (strcmp(arr[0], "pwd") == 0) {
+      if (pos > 1) {
+        printf("pwd: too many arguments");
+        continue;
+      }
+      if (getcwd(buffer, sizeof(buffer)) == NULL) {
+        printf("shell: unable to get current directory");
+        continue;
+      } else {
+        printf("%s\n", buffer);
+      }
+    } else if (strcmp(arr[0], "cd") == 0) {
+      if (pos > 2) {
+        printf("cd: too many arguments");
+        continue;
+      }
+
+      if (chdir(pos == 1 ? getenv("HOME") : arr[1]) != 0) {
+        printf("cd: unable to change directory");
+      }
+
+    } else if (strcmp(arr[0], "help") == 0) {
+      if (pos > 2) {
+        printf("help: too many arguments\n");
+      } else if (pos == 1) {
+        printf("exit: exit shell\n");
+        printf("pwd: present working directory\n");
+        printf("cd: change directory\n");
+        printf("help: print help msgs\n");
+      } else if (strcmp(arr[1], "exit") == 0) {
+        printf("exit: exit shell\n");
+      } else if (strcmp(arr[1], "pwd") == 0) {
+        printf("pwd: present working directory\n");
+      } else if (strcmp(arr[1], "cd") == 0) {
+        printf("cd: change directory\n");
+      } else if (strcmp(arr[1], "help") == 0) {
+        printf("help: print help msgs");
+      } else {
+        printf("%s: external command or application\n", arr[1]);
+      }
+      continue;
+    } else {
+      pid_t pid = fork();
+      if (pid == -1) {
+        str3[] = "shell: unable to fork\n";
+        write(STDERR_FILENO, str3, strlen(str3));
+        continue;
+      } else if (pid == 0) {
+        // Child: Exec
+        int cmd = execvp(arr[0], arr);
+        if (cmd == -1) {
+          str4[] = "shell: unable to execute command\n";
+          write(STDERR_FILENO, str4, strlen(str4));
+          exit(EXIT_FAILURE);
+        }
+      } else {
+        // Parent: Wait
+        if (check_token == 0) {
+          pid_t wpid = waitpid(pid, NULL, 0);
+          if (wpid == -1) {
+            str5[] = "shell: unable to wait for child\n";
+            write(STDERR_FILENO, str5, strlen(str5));
+            exit(EXIT_FAILURE);
+          }
+        }
+        pid_t wpid2 = 0;
+        do { wpid2 = waitpid(-1, NULL, WNOHANG);
+        } while (wpid2 > 0);
+
+        if (check_token == 1)
+          continue;
+      }
+    }
+  }
+}

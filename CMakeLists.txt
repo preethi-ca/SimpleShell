@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.14)
 
+project(
+  ShellAssignment
+  VERSION 1.0
+  DESCRIPTION "A8"
+  LANGUAGES C CXX)
+
+file(GLOB SOURCES "src/*.c")
+include_directories(include)
+add_executable(shell ${SOURCES})
+
 # GoogleTest requires at least C++14
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
