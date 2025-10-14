@@ -43,6 +43,13 @@ void history_printer() {
   }
 }
 
+void free_history() {
+  int capacity = count < 10 ? count : 10;
+  for (int i = 0; i < capacity; i++) {
+    free(history[i]);
+  }
+}
+
 char str1[] = "shell: unable to get current directory\n";
 char buffer[1024];
 
@@ -113,19 +120,13 @@ int main() {
     }
     arr[pos] = NULL;
 
-    if (!(pos <= 0) && strcmp(arr[pos - 1], "&") == 0) {
-      arr[pos - 1] = NULL;
-      pos--;
-      check_token = 1;
-    }
-
     if (pos == 1 && strncmp(arr[0], "!", 1) == 0) {
       char cmd[100];
       strncpy(cmd, arr[0] + 1, strlen(arr[0]) - 1);
       cmd[strlen(arr[0])] = '\0';
 
       char *endptr;
-      int history_cmd = strtol(cmd, &endptr, 10);
+      int history_cmd_num = strtol(cmd, &endptr, 10);
 
       if (strcmp(arr[0], "!!") == 0) {
 
@@ -135,20 +136,38 @@ int main() {
                 strlen(FORMAT_MSG("history", HISTORY_NO_LAST_MSG)));
           continue;
         }
-        history_cmd = count - 1;
-      } else if (endptr == cmd || *endptr != '\0' || history_cmd < 0 ||
-                 history_cmd > count || history_cmd < count - 10) {
+        history_cmd_num = count - 1;
+      } else if (endptr == cmd || *endptr != '\0' || history_cmd_num < 0 ||
+                 history_cmd_num > count || history_cmd_num < count - 10) {
         write(STDERR_FILENO, FORMAT_MSG("history", HISTORY_INVALID_MSG),
               strlen(FORMAT_MSG("history", HISTORY_INVALID_MSG)));
         continue;
       }
 
-      strcpy(input_cmd,
-             history[count < 10 ? history_cmd : count - history_cmd - 9]);
+      strcpy(input_cmd, history[count < 10 ? history_cmd_num
+                                           : 10 - (count - history_cmd_num)]);
       write(STDOUT_FILENO, input_cmd, strlen(input_cmd));
+
+      pos = 0;
+      saveptr = NULL;
+      char history_cmd[1024];
+      strcpy(history_cmd, input_cmd);
+
+      while ((token = strtok_r(pos == 0 ? history_cmd : NULL, " ", &saveptr))) {
+        token[strcspn(token, "\r\n")] = 0;
+        arr[pos] = token;
+        pos++;
+      }
+      arr[pos] = NULL;
     }
 
     history_tracker(input_cmd);
+
+    if (pos > 0 && strcmp(arr[pos - 1], "&") == 0) {
+      arr[pos - 1] = NULL;
+      pos--;
+      check_token = 1;
+    }
 
     if (strcmp(arr[0], "exit") == 0) {
       if (pos > 1) {
@@ -156,6 +175,7 @@ int main() {
               strlen(FORMAT_MSG("exit", TMA_MSG)));
         continue;
       }
+      free_history();
       exit(0);
     } else if (strcmp(arr[0], "history") == 0) {
       history_printer();
@@ -225,6 +245,7 @@ int main() {
         write(STDOUT_FILENO, arr[1], strlen(arr[1]));
         write(STDOUT_FILENO, ": ", 2);
         write(STDOUT_FILENO, EXTERN_HELP_MSG, strlen(EXTERN_HELP_MSG));
+        write(STDOUT_FILENO, "\n", 1);
       }
       continue;
     } else {
@@ -246,7 +267,6 @@ int main() {
         if (check_token == 0) {
           pid_t wpid1 = waitpid(pid, NULL, 0);
           if (errno == EINTR) {
-            printf("waitpid: EINTR error");
             continue;
           } else if (wpid1 == -1) {
             write(STDERR_FILENO, FORMAT_MSG("shell", WAIT_ERROR_MSG),
