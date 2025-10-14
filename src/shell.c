@@ -27,13 +27,18 @@ void history_tracker(char *input) {
 }
 
 void history_printer() {
+  char buffer0[1024];
   if (count > 10) {
     for (int i = count, j = 9; i > (count - 10); i--, j--) {
-      printf("%d\t%s", i, history[j]);
+      int size =
+          snprintf(buffer0, sizeof(buffer0), "%d\t%s", i - 1, history[j]);
+      write(STDOUT_FILENO, buffer0, size);
     }
   } else {
     for (int i = count; i > 0; i--) {
-      printf("%d\t%s", i, history[i - 1]);
+      int size =
+          snprintf(buffer0, sizeof(buffer0), "%d\t%s", i - 1, history[i - 1]);
+      write(STDOUT_FILENO, buffer0, size);
     }
   }
 }
@@ -43,12 +48,16 @@ char buffer[1024];
 
 void signal_helper(int sigint) {
   // signal handler display the help information (same as the help command)
+  write(STDOUT_FILENO, FORMAT_MSG("help", HELP_HELP_MSG),
+        strlen(FORMAT_MSG("help", HELP_HELP_MSG)));
   write(STDOUT_FILENO, FORMAT_MSG("exit", EXIT_HELP_MSG),
         strlen(FORMAT_MSG("exit", EXIT_HELP_MSG)));
   write(STDOUT_FILENO, FORMAT_MSG("pwd", PWD_HELP_MSG),
         strlen(FORMAT_MSG("pwd", PWD_HELP_MSG)));
   write(STDOUT_FILENO, FORMAT_MSG("cd", CD_HELP_MSG),
         strlen(FORMAT_MSG("cd", CD_HELP_MSG)));
+  write(STDOUT_FILENO, FORMAT_MSG("history", HISTORY_HELP_MSG),
+        strlen(FORMAT_MSG("history", HISTORY_HELP_MSG)));
 
   // re-display the command-prompt before returning
   /* if (getcwd(buffer, sizeof(buffer)) == NULL) {
@@ -87,7 +96,8 @@ int main() {
       continue;
     }
     input[read_input] = '\0';
-    history_tracker(input);
+    char input_cmd[1024];
+    strcpy(input_cmd, input);
 
     char *token = NULL;
     char *saveptr = NULL;
@@ -109,10 +119,41 @@ int main() {
       check_token = 1;
     }
 
+    if (pos == 1 && strncmp(arr[0], "!", 1) == 0) {
+      char cmd[100];
+      strncpy(cmd, arr[0] + 1, strlen(arr[0]) - 1);
+      cmd[strlen(arr[0])] = '\0';
+
+      char *endptr;
+      int history_cmd = strtol(cmd, &endptr, 10);
+
+      if (strcmp(arr[0], "!!") == 0) {
+
+        // no history
+        if (count == 0) {
+          write(STDERR_FILENO, FORMAT_MSG("history", HISTORY_NO_LAST_MSG),
+                strlen(FORMAT_MSG("history", HISTORY_NO_LAST_MSG)));
+          continue;
+        }
+        history_cmd = count - 1;
+      } else if (endptr == cmd || *endptr != '\0' || history_cmd < 0 ||
+                 history_cmd > count || history_cmd < count - 10) {
+        write(STDERR_FILENO, FORMAT_MSG("history", HISTORY_INVALID_MSG),
+              strlen(FORMAT_MSG("history", HISTORY_INVALID_MSG)));
+        continue;
+      }
+
+      strcpy(input_cmd,
+             history[count < 10 ? history_cmd : count - history_cmd - 9]);
+      write(STDOUT_FILENO, input_cmd, strlen(input_cmd));
+    }
+
+    history_tracker(input_cmd);
+
     if (strcmp(arr[0], "exit") == 0) {
       if (pos > 1) {
         write(STDERR_FILENO, FORMAT_MSG("exit", TMA_MSG),
-              sizeof(FORMAT_MSG("exit", TMA_MSG)));
+              strlen(FORMAT_MSG("exit", TMA_MSG)));
         continue;
       }
       exit(0);
@@ -122,15 +163,15 @@ int main() {
     } else if (strcmp(arr[0], "pwd") == 0) {
       if (pos > 1) {
         write(STDERR_FILENO, FORMAT_MSG("pwd", TMA_MSG),
-              sizeof(FORMAT_MSG("pwd", TMA_MSG)));
+              strlen(FORMAT_MSG("pwd", TMA_MSG)));
         continue;
       }
       if (getcwd(buffer, sizeof(buffer)) == NULL) {
         write(STDERR_FILENO, FORMAT_MSG("shell", GETCWD_ERROR_MSG),
-              sizeof(FORMAT_MSG("shell", GETCWD_ERROR_MSG)));
+              strlen(FORMAT_MSG("shell", GETCWD_ERROR_MSG)));
         continue;
       } else {
-        write(STDOUT_FILENO, buffer, sizeof(buffer));
+        write(STDOUT_FILENO, buffer, strlen(buffer));
         write(STDOUT_FILENO, "\n", 1);
       }
     } else if (strcmp(arr[0], "cd") == 0) {
@@ -140,7 +181,6 @@ int main() {
         continue;
       } else if (pos > 1 && strncmp(arr[1], "~", 1) == 0) {
         strcpy(buffer1, getenv("HOME"));
-
         if (strlen(arr[1]) > 1) {
           strcat(buffer1, arr[1] + 1);
         }
@@ -149,43 +189,56 @@ int main() {
         chdir(prev_path);
       } else if (chdir(pos == 1 ? getenv("HOME") : arr[1]) != 0) {
         write(STDERR_FILENO, FORMAT_MSG("cd", CHDIR_ERROR_MSG),
-              sizeof(FORMAT_MSG("cd", CHDIR_ERROR_MSG)));
+              strlen(FORMAT_MSG("cd", CHDIR_ERROR_MSG)));
       }
     } else if (strcmp(arr[0], "help") == 0) {
       if (pos > 2) {
-        printf("help: too many arguments\n");
+        write(STDOUT_FILENO, FORMAT_MSG("help", TMA_MSG),
+              strlen(FORMAT_MSG("help", TMA_MSG)));
       } else if (pos == 1) {
-        printf("exit: exit the shell\n");
-        printf("pwd: print the current directory\n");
-        printf("cd: change the current directory\n");
-        printf("help: print help msgs\n");
-        printf("history: print the history of commands\n");
+        write(STDOUT_FILENO, FORMAT_MSG("exit", EXIT_HELP_MSG),
+              strlen(FORMAT_MSG("exit", EXIT_HELP_MSG)));
+        write(STDOUT_FILENO, FORMAT_MSG("pwd", PWD_HELP_MSG),
+              strlen(FORMAT_MSG("pwd", PWD_HELP_MSG)));
+        write(STDOUT_FILENO, FORMAT_MSG("cd", CD_HELP_MSG),
+              strlen(FORMAT_MSG("cd", CD_HELP_MSG)));
+        write(STDOUT_FILENO, FORMAT_MSG("help", HELP_HELP_MSG),
+              strlen(FORMAT_MSG("help", HELP_HELP_MSG)));
+        write(STDOUT_FILENO, FORMAT_MSG("history", HISTORY_HELP_MSG),
+              strlen(FORMAT_MSG("history", HISTORY_HELP_MSG)));
       } else if (strcmp(arr[1], "exit") == 0) {
-        printf("exit: exit the shell\n");
+        write(STDOUT_FILENO, FORMAT_MSG("exit", EXIT_HELP_MSG),
+              strlen(FORMAT_MSG("exit", EXIT_HELP_MSG)));
       } else if (strcmp(arr[1], "pwd") == 0) {
-        printf("pwd: print the current directory\n");
+        write(STDOUT_FILENO, FORMAT_MSG("pwd", PWD_HELP_MSG),
+              strlen(FORMAT_MSG("pwd", PWD_HELP_MSG)));
       } else if (strcmp(arr[1], "cd") == 0) {
-        printf("cd: change the current directory\n");
+        write(STDOUT_FILENO, FORMAT_MSG("cd", CD_HELP_MSG),
+              strlen(FORMAT_MSG("cd", CD_HELP_MSG)));
       } else if (strcmp(arr[1], "help") == 0) {
-        printf("help: print help msgs");
+        write(STDOUT_FILENO, FORMAT_MSG("help", HELP_HELP_MSG),
+              strlen(FORMAT_MSG("help", HELP_HELP_MSG)));
       } else if (strcmp(arr[1], "history") == 0) {
-        printf("history: print the history of commands");
+        write(STDOUT_FILENO, FORMAT_MSG("history", HISTORY_HELP_MSG),
+              strlen(FORMAT_MSG("history", HISTORY_HELP_MSG)));
       } else {
-        printf("%s: external command or application\n", arr[1]);
+        write(STDOUT_FILENO, arr[1], strlen(arr[1]));
+        write(STDOUT_FILENO, ": ", 2);
+        write(STDOUT_FILENO, EXTERN_HELP_MSG, strlen(EXTERN_HELP_MSG));
       }
       continue;
     } else {
       pid_t pid = fork();
       if (pid == -1) {
         write(STDERR_FILENO, FORMAT_MSG("shell", FORK_ERROR_MSG),
-              sizeof(FORMAT_MSG("shell", FORK_ERROR_MSG)));
+              strlen(FORMAT_MSG("shell", FORK_ERROR_MSG)));
         continue;
       } else if (pid == 0) {
         // Child: Exec
         int cmd = execvp(arr[0], arr);
         if (cmd == -1) {
           write(STDERR_FILENO, FORMAT_MSG("shell", EXEC_ERROR_MSG),
-                sizeof(FORMAT_MSG("shell", EXEC_ERROR_MSG)));
+                strlen(FORMAT_MSG("shell", EXEC_ERROR_MSG)));
           exit(EXIT_FAILURE);
         }
       } else {
@@ -197,7 +250,7 @@ int main() {
             continue;
           } else if (wpid1 == -1) {
             write(STDERR_FILENO, FORMAT_MSG("shell", WAIT_ERROR_MSG),
-                  sizeof(FORMAT_MSG("shell", WAIT_ERROR_MSG)));
+                  strlen(FORMAT_MSG("shell", WAIT_ERROR_MSG)));
             exit(EXIT_FAILURE);
           }
         }
